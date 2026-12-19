@@ -1400,6 +1400,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         let pendingDeleteAction = null;
         let invoiceDirHandle = null;
         let currentInvoiceObjectUrl = null;
+        let currentInvoiceExpenseId = null;
 
         // تنسيق العملة بالريال العماني (3 خانات عشرية)
         function formatOMR(val) {
@@ -2044,6 +2045,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
         // معاينة وطباعة سند الفاتورة المرفقة (PDF أو صورة)
         async function openInvoiceModal(expenseId) {
+            currentInvoiceExpenseId = expenseId;
             const item = appState.expenses.find(i => i.id === expenseId);
             if (!item || !item.attachment) return;
 
@@ -2101,6 +2103,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         }
 
         function printAttachedInvoice() {
+            if (window.isNativeApp && isNativeApp()) {
+                const item = appState.expenses.find(x => x.id === currentInvoiceExpenseId);
+                const att = (item && item.attachment) || {};
+                return nativeInvoiceMenu(currentInvoiceObjectUrl, att.fileName || ('فاتورة_' + Date.now()), att.fileType || '');
+            }
             if (window.isInAppWebView && isInAppWebView()) return appPrintInvoiceImage();
             document.body.classList.add('printing-invoice');
             window.print();
@@ -2404,6 +2411,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         }
 
         function printSingleReceipt() {
+            if (window.isNativeApp && isNativeApp()) return nativeDocMenu({ title: 'الإيصال', label: 'إيصال', printClass: 'printing-receipt', source: () => document.getElementById('receipt-printable-area') });
             if (window.isInAppWebView && isInAppWebView()) return appPrintElement(document.getElementById('receipt-printable-area'), 'GrassMony_Receipt_');
             document.body.classList.add('printing-receipt');
             window.print();
@@ -2888,6 +2896,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         }
 
         function printStatement() {
+            if (window.isNativeApp && isNativeApp()) return nativeDocMenu({ title: 'كشف حساب المساهم', label: 'كشف_حساب', printClass: 'printing-statement', source: () => document.getElementById('statement-body') });
             if (window.isInAppWebView && isInAppWebView()) return appPrintElement(document.getElementById('statement-body'), 'GrassMony_Statement_');
             document.body.classList.add('printing-statement');
             window.print();
@@ -3050,6 +3059,18 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         // تصدير نسخة احتياطية JSON
         function exportJSON() {
             const dataStr = JSON.stringify(appState, null, 2);
+            if (window.isNativeApp && isNativeApp()) {
+                const dateStr = new Date().toISOString().split('T')[0];
+                nativeFileMenu({
+                    title: 'نسخة احتياطية',
+                    note: 'تُحفظ في مجلد Download/GrassMony على الهاتف. للأمان شاركها أيضاً إلى Google Drive أو بريدك، حتى لا تضيع إن ضاع الهاتف.',
+                    fileName: `مالية_لجنة_التعشيب_${dateStr}_${new Date().toTimeString().slice(0, 5).replace(':', '')}.json`,
+                    mime: 'application/json',
+                    blob: new Blob([dataStr], { type: 'application/json' }),
+                    onDone: () => { try { localStorage.setItem('turf_last_backup', dateStr); } catch (e) {} renderBackupBar(); }
+                });
+                return;
+            }
             if (window.isInAppWebView && isInAppWebView()) {
                 const dateStr = new Date().toISOString().split('T')[0];
                 appExportDialog({
@@ -3198,6 +3219,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 [6, 40, 14, 40], [2]);
 
             wb.Workbook = { Views: [{ RTL: true }] };
+            if (window.isNativeApp && isNativeApp()) {
+                nativeFileMenu({
+                    title: 'تصدير إكسل',
+                    note: 'ملف Excel بأوراق منفصلة: الملخص، المساهمون، التحصيل، المصروفات، الأرشيف.',
+                    fileName: `تقرير_لجنة_التعشيب_${new Date().toISOString().split('T')[0]}.xlsx`,
+                    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    base64: XLSX.write(wb, { bookType: 'xlsx', type: 'base64' })
+                });
+                return;
+            }
             if (window.isInAppWebView && isInAppWebView()) {
                 const dateStr = new Date().toISOString().split('T')[0];
                 const tsv = wb.SheetNames.map(n => '■ ' + n + '\n' + XLSX.utils.sheet_to_csv(wb.Sheets[n], { FS: '\t' })).join('\n\n');
@@ -3261,6 +3292,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
         function printReport(mode) {
             document.getElementById('print-report').innerHTML = buildPrintReport(mode === 'incomplete' ? 'incomplete' : 'full');
+            if (window.isNativeApp && isNativeApp()) return nativeDocMenu({ title: mode === 'incomplete' ? 'كشف غير المكتملين' : 'التقرير المالي', label: mode === 'incomplete' ? 'غير_المكتملين' : 'تقرير', printClass: 'printing-report', isReport: true, source: () => document.getElementById('print-report') });
             if (window.isInAppWebView && isInAppWebView()) return appPrintElement(document.getElementById('print-report'), 'GrassMony_Report_', true);
             document.body.classList.add('printing-report');
             window.print();
@@ -3372,9 +3404,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     /* الطباعة داخل تطبيق الهاتف: WebView في أندرويد يتجاهل window.print()
        لذلك نحفظ المستند صورةً في معرض الهاتف ليُطبع أو يُشارك من هناك */
     (function () {
-        var bridge = window.AppsgeyserJSInterface;
-        var inApp = !!(bridge && typeof bridge.saveImageFromBase64 === 'function') || /; wv\)/.test(navigator.userAgent);
+        var native = window.GrassApp || null;          /* تطبيق GrassMony الخاص */
+        var bridge = window.AppsgeyserJSInterface;     /* تطبيق AppsGeyser القديم */
+        var inApp = !native && (!!(bridge && typeof bridge.saveImageFromBase64 === 'function') || /; wv\)/.test(navigator.userAgent));
         window.isInAppWebView = function () { return inApp; };
+        window.isNativeApp = function () { return !!native; };
 
         function reportCss() {
             var out = [];
@@ -3454,9 +3488,20 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             return cuts;
         }
 
-        /* يحوّل عنصراً إلى صفحات صور PNG بمقاس A4 */
+        /* يحوّل عنصراً إلى صفحات صور PNG بمقاس A4 (التطبيق القديم) */
         window.appPrintElement = async function (source, name, isReport) {
             busy(true);
+            try {
+                var canvases = await renderPages(source, isReport);
+                deliver(canvases.map(function (c) { return c.toDataURL('image/png'); }), name);
+            } catch (e) {
+                console.error(e);
+                if (typeof showToast === 'function') showToast('تعذّر تجهيز المستند للطباعة');
+            } finally { busy(false); }
+        };
+
+        /* يرسم العنصر صفحاتٍ بمقاس A4 ويعيدها لوحات canvas */
+        async function renderPages(source, isReport) {
             var wrap = document.createElement('div');
             wrap.className = 'prc-capture';
             wrap.style.cssText = 'position:fixed;top:0;left:-12000px;width:' + PAGE_W + 'px;background:#fff;direction:rtl;font-family:Cairo,sans-serif;';
@@ -3495,16 +3540,23 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                         ctx.fillText('صفحة ' + (i + 1) + ' من ' + (cuts.length - 1), pg.width / 2, pg.height - 14 * ratio);
                         part = pg;
                     }
-                    pages.push(part.toDataURL('image/png'));
+                    if (part.width !== PAGE_W * ratio || cuts.length <= 2) {
+                        /* صفحة واحدة: نضعها على ورقة A4 بيضاء إن كانت أقصر */
+                        if (cuts.length <= 2 && h < PAGE_H) {
+                            var one = document.createElement('canvas');
+                            one.width = PAGE_W * ratio; one.height = PAGE_H * ratio;
+                            var c1 = one.getContext('2d'); c1.fillStyle = '#fff'; c1.fillRect(0, 0, one.width, one.height);
+                            c1.drawImage(part, 0, 0); part = one;
+                        }
+                    }
+                    pages.push(part);
                 }
-                deliver(pages, name);
-            } catch (e) {
-                console.error(e);
-                if (typeof showToast === 'function') showToast('تعذّر تجهيز المستند للطباعة');
+                return pages;
             } finally {
-                wrap.remove(); if (style) style.remove(); busy(false);
+                wrap.remove(); if (style) style.remove();
             }
-        };
+        }
+        window.renderPages = renderPages;
 
 
         /* ===== التصدير داخل التطبيق: مشاركة عبر قائمة أندرويد أو النسخ ===== */
@@ -3597,6 +3649,214 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             b.onclick = appPasteImport;
             label.parentNode.insertBefore(b, label.nextSibling);
             if (window.lucide) lucide.createIcons();
+        });
+
+
+        /* =====================================================================
+           تطبيق GrassMony الخاص: طباعة وPDF وحفظ الملفات في مجلد Download/GrassMony
+           ===================================================================== */
+        function stamp() {
+            var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; };
+            return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + '_' + z(d.getHours()) + z(d.getMinutes());
+        }
+        function b64FromBlob(blob) {
+            return new Promise(function (res, rej) {
+                var r = new FileReader();
+                r.onload = function () { res(String(r.result).split(',')[1] || ''); };
+                r.onerror = rej; r.readAsDataURL(blob);
+            });
+        }
+        function b64FromText(text) { return b64FromBlob(new Blob([text], { type: 'text/plain;charset=utf-8' })); }
+
+        /* ينشئ ملف PDF من صفحات canvas (كل صفحة صورة JPEG على ورقة A4) */
+        function buildPdf(canvases) {
+            var W = 595.28, H = 841.89, objs = [], kids = [];
+            var add = function (o) { objs.push(o); return objs.length; };
+            var catalogId = add(null), pagesId = add(null);
+            canvases.forEach(function (cv) {
+                var bin = atob(cv.toDataURL('image/jpeg', 0.9).split(',')[1]);
+                var imgId = add('<< /Type /XObject /Subtype /Image /Width ' + cv.width + ' /Height ' + cv.height +
+                    ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bin.length + ' >>\nstream\n' + bin + '\nendstream');
+                var k = Math.min(W / cv.width, H / cv.height), dw = cv.width * k, dh = cv.height * k;
+                var cs = 'q ' + dw.toFixed(2) + ' 0 0 ' + dh.toFixed(2) + ' ' + ((W - dw) / 2).toFixed(2) + ' ' + (H - dh).toFixed(2) + ' cm /Im0 Do Q';
+                var cId = add('<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+                kids.push(add('<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' +
+                    imgId + ' 0 R >> >> /Contents ' + cId + ' 0 R >>'));
+            });
+            objs[catalogId - 1] = '<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>';
+            objs[pagesId - 1] = '<< /Type /Pages /Kids [' + kids.map(function (k) { return k + ' 0 R'; }).join(' ') + '] /Count ' + kids.length + ' >>';
+            var out = '%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n', offs = [];
+            objs.forEach(function (o, i) { offs.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+            var xref = out.length;
+            out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' +
+                offs.map(function (o) { return ('0000000000' + o).slice(-10) + ' 00000 n \n'; }).join('') +
+                'trailer\n<< /Size ' + (objs.length + 1) + ' /Root ' + catalogId + ' 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+            return btoa(out);
+        }
+        window.buildPdf = buildPdf;
+
+        function savedMsg(path) {
+            if (typeof showToast === 'function') showToast(path ? 'تم الحفظ في: ' + path : 'تعذّر حفظ الملف');
+        }
+        function nativeSave(b64, name, mime) { var p = native.saveFile(b64, name, mime); savedMsg(p); return p; }
+        function nativeShare(b64, name, mime, subject) {
+            if (!native.shareFile(b64, name, mime, subject || name) && typeof showToast === 'function') showToast('تعذّرت المشاركة');
+        }
+
+        /* نافذة الطباعة الأصلية في أندرويد (طابعة أو «حفظ كملف PDF») */
+        function systemPrint(cls) {
+            if (cls) document.body.classList.add(cls);
+            window.__nativePrintDone = function () {
+                if (cls) document.body.classList.remove(cls);
+                window.__nativePrintDone = null;
+            };
+            native.print('GrassMony_' + stamp());
+        }
+        window.nativeSystemPrint = systemPrint;
+        if (native) window.print = function () { systemPrint(null); };
+
+        function menu(title, note, items) {
+            var html = '<div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:6px;">' + esc(title) + '</div>' +
+                (note ? '<div style="font-size:13px;font-weight:600;color:#475569;line-height:1.8;">' + esc(note) + '</div>' : '');
+            items.forEach(function (it, i) {
+                html += '<button type="button" data-i="' + i + '" style="' + BTN + (it.primary ? 'background:#059669;color:#fff;' : 'background:#f1f5f9;color:#0f172a;') + '">' + esc(it.label) + '</button>';
+            });
+            html += '<button type="button" data-i="x" style="' + BTN + 'background:transparent;color:#64748b;">إلغاء</button>';
+            var o = sheet(html);
+            o.querySelectorAll('button').forEach(function (b) {
+                b.onclick = function () {
+                    var i = b.getAttribute('data-i'); o.remove();
+                    if (i !== 'x') items[+i].run();
+                };
+            });
+            return o;
+        }
+
+        /* قائمة الطباعة: إيصال / كشف حساب / تقرير */
+        window.nativeDocMenu = function (opt) {
+            var fileName = 'GrassMony_' + opt.label + '_' + stamp() + '.pdf';
+            var makePdf = async function () {
+                busy(true);
+                try {
+                    var pages = await renderPages(opt.source(), !!opt.isReport);
+                    return buildPdf(pages);
+                } finally { busy(false); }
+            };
+            menu(opt.title, 'اختر ما تريد: الطباعة على طابعة، أو ملف PDF تشاركه أو تحفظه في مجلد GrassMony.', [
+                { label: 'مشاركة PDF (واتساب، Gmail...)', primary: true, run: async function () {
+                    try { nativeShare(await makePdf(), fileName, 'application/pdf', opt.title); } catch (e) { console.error(e); showToast('تعذّر إنشاء ملف PDF'); }
+                } },
+                { label: 'حفظ PDF في مجلد GrassMony', run: async function () {
+                    try { nativeSave(await makePdf(), fileName, 'application/pdf'); } catch (e) { console.error(e); showToast('تعذّر إنشاء ملف PDF'); }
+                } },
+                { label: 'طباعة (أو حفظ PDF من نافذة الطباعة)', run: function () { if (opt.prepare) opt.prepare(); systemPrint(opt.printClass); } }
+            ]);
+        };
+
+        /* سند الفاتورة المرفق: نشارك الملف الأصلي كما هو */
+        window.nativeInvoiceMenu = async function (url, fileName, mime) {
+            var blob = await (await fetch(url)).blob();
+            var b64 = await b64FromBlob(blob);
+            var isImg = /^image\//.test(mime || blob.type);
+            var items = [
+                { label: 'مشاركة الفاتورة', primary: true, run: function () { nativeShare(b64, fileName, mime || blob.type, 'سند فاتورة'); } },
+                { label: 'حفظ في مجلد GrassMony', run: function () { nativeSave(b64, fileName, mime || blob.type); } }
+            ];
+            if (isImg) items.push({ label: 'طباعة', run: function () { systemPrint('printing-invoice'); } });
+            menu('سند الفاتورة', fileName, items);
+        };
+
+        /* تصدير ملف (إكسل أو نسخة احتياطية) */
+        window.nativeFileMenu = async function (opt) {
+            var b64 = opt.base64 || await b64FromBlob(opt.blob);
+            menu(opt.title, opt.note, [
+                { label: 'حفظ في مجلد GrassMony', primary: true, run: function () { if (nativeSave(b64, opt.fileName, opt.mime) && opt.onDone) opt.onDone(); } },
+                { label: 'مشاركة (Drive، Gmail، واتساب...)', run: function () { nativeShare(b64, opt.fileName, opt.mime, opt.title); if (opt.onDone) opt.onDone(); } }
+            ]);
+        };
+
+        /* النسخ الاحتياطية المحفوظة في المجلد */
+        function fmtDate(ms) {
+            try { return new Date(ms).toLocaleString('ar-OM', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+            catch (e) { return new Date(ms).toISOString().slice(0, 16).replace('T', ' '); }
+        }
+        window.nativeBackupsList = function () {
+            var list = [];
+            try { list = JSON.parse(native.listFiles('.json') || '[]'); } catch (e) {}
+            var html = '<div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:6px;">النسخ الاحتياطية المحفوظة</div>' +
+                '<div style="font-size:13px;font-weight:600;color:#475569;line-height:1.8;">المجلد: Download/GrassMony في ذاكرة الهاتف. اختر نسخة لاستعادتها (تستبدل البيانات الحالية).</div>' +
+                '<div style="max-height:52vh;overflow:auto;margin-top:10px;">';
+            if (!list.length) html += '<div style="padding:18px;text-align:center;color:#64748b;font-weight:700;">لا توجد نسخ محفوظة بعد. استخدم زر «نسخة احتياطية».<br><span style="font-weight:600;font-size:12px;">إن نقلت ملف نسخة إلى الهاتف استخدم زر «استيراد».</span></div>';
+            list.forEach(function (f, i) {
+                html += '<div style="display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #f1f5f9;">' +
+                    '<div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:700;color:#0f172a;word-break:break-all;">' + esc(f.name) + '</div>' +
+                    '<div style="font-size:12px;color:#64748b;">' + esc(fmtDate(f.date)) + ' · ' + Math.max(1, Math.round(f.size / 1024)) + ' KB</div></div>' +
+                    '<button type="button" data-r="' + i + '" style="min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#059669;color:#fff;font:700 13px Cairo,sans-serif;">استعادة</button>' +
+                    '<button type="button" data-s="' + i + '" title="مشاركة" style="min-width:44px;min-height:44px;border-radius:12px;border:1px solid #e2e8f0;background:#f8fafc;font-size:16px;">⤴</button></div>';
+            });
+            html += '</div><button type="button" data-x="1" style="' + BTN + 'background:transparent;color:#64748b;">إغلاق</button>';
+            var o = sheet(html);
+            o.querySelector('[data-x]').onclick = function () { o.remove(); };
+            o.querySelectorAll('[data-r]').forEach(function (b) {
+                b.onclick = function () {
+                    if (b.getAttribute('data-ok') !== '1') { b.setAttribute('data-ok', '1'); b.textContent = 'تأكيد؟'; b.style.background = '#e11d48'; return; }
+                    var text = native.readFile(list[+b.getAttribute('data-r')].uri);
+                    if (!text) { showToast('تعذّرت قراءة الملف'); return; }
+                    applyImportedText(text); o.remove();
+                };
+            });
+            o.querySelectorAll('[data-s]').forEach(function (b) {
+                b.onclick = async function () {
+                    var f = list[+b.getAttribute('data-s')];
+                    nativeShare(await b64FromText(native.readFile(f.uri)), f.name, 'application/json', 'نسخة احتياطية');
+                };
+            });
+        };
+
+        /* نسخة احتياطية تلقائية مرة يومياً عند فتح التطبيق (آخر 10 نسخ) */
+        function autoBackup() {
+            try {
+                var today = new Date().toISOString().split('T')[0];
+                if (localStorage.getItem('turf_auto_backup') === today || typeof appState === 'undefined') return;
+                var hasData = (appState.income || []).length || (appState.expenses || []).length;
+                if (!hasData) return;
+                b64FromText(JSON.stringify(appState, null, 2)).then(function (b64) {
+                    if (native.saveFile(b64, 'نسخة_تلقائية_' + today + '.json', 'application/json')) {
+                        localStorage.setItem('turf_auto_backup', today);
+                        var autos = JSON.parse(native.listFiles('.json') || '[]').filter(function (f) { return f.name.indexOf('نسخة_تلقائية_') === 0; });
+                        autos.slice(10).forEach(function (f) { native.deleteFile(f.uri); });
+                    }
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        /* زر الرجوع في الهاتف: يغلق النافذة المفتوحة بدل الخروج من التطبيق */
+        window.appHandleBack = function () {
+            var sh = document.querySelectorAll('.app-export-sheet, .app-print-preview');
+            if (sh.length) { sh[sh.length - 1].remove(); return true; }
+            var closers = { 'statement-modal': 'closeStatement', 'receipt-modal': 'closeReceiptModal', 'invoice-modal': 'closeInvoiceModal',
+                'carried-modal': 'closeCarriedModal', 'follow-modal': 'closeFollowModal', 'shform-modal': 'closeShForm',
+                'pay-modal': 'closePayModal', 'delete-modal': 'closeDeleteModal' };
+            var open = Array.prototype.filter.call(document.querySelectorAll('[id$="-modal"]'), function (m) { return !m.classList.contains('hidden'); });
+            if (!open.length) return false;
+            var m = open[open.length - 1], fn = window[closers[m.id]];
+            if (typeof fn === 'function') fn(); else m.classList.add('hidden');
+            return true;
+        };
+
+        if (native) document.addEventListener('DOMContentLoaded', function () {
+            var input = document.getElementById('import-json-input');
+            var label = input && input.closest('label');
+            if (label) {
+                var b = document.createElement('button');
+                b.type = 'button';
+                b.className = label.className.replace('bg-emerald-600', 'bg-white/10').replace('hover:bg-emerald-500', 'hover:bg-white/20') + ' border border-white/15';
+                b.innerHTML = '<i data-lucide="archive" class="w-4 h-4 text-emerald-300"></i><span>النسخ المحفوظة</span>';
+                b.onclick = window.nativeBackupsList;
+                label.parentNode.insertBefore(b, label.nextSibling);
+                if (window.lucide) lucide.createIcons();
+            }
+            setTimeout(autoBackup, 2500);
         });
 
         /* سند الفاتورة المرفق: إن كان صورة نحفظها كما هي */
