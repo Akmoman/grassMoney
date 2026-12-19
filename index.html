@@ -181,6 +181,104 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             background: #94a3b8;
         }
     </style>
+    <style id="mobile-fit-style">
+        /* ===== توافق الهاتف: لمس وأيقونات ===== */
+        html { -webkit-text-size-adjust: 100%; }
+        button, a, select, label, [onclick] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+        button:active, [onclick]:active { transform: scale(0.96); }
+        svg.lucide { flex-shrink: 0; display: inline-block; vertical-align: middle; }
+
+        @media screen and (pointer: coarse), screen and (max-width: 767px) {
+            /* أزرار الأيقونات فقط (تعديل / حذف ...) بحجم لمس 44px */
+            button.p-1\.5, button.p-1, button.p-2 {
+                min-width: 44px; min-height: 44px;
+                display: inline-flex; align-items: center; justify-content: center;
+            }
+            button.p-1\.5 > svg.lucide, button.p-1 > svg.lucide, button.p-2 > svg.lucide { width: 20px; height: 20px; }
+            /* الأيقونات الصغيرة جداً داخل الأزرار */
+            button svg.lucide.w-3, button svg.lucide.w-3\.5 { width: 16px; height: 16px; }
+            /* أزرار الأدوات والتصفية: ارتفاع مريح للإصبع */
+            button.py-1, button.py-1\.5, button.py-2 { min-height: 40px; }
+            input, select, textarea { font-size: 16px !important; min-height: 44px; }
+            input[type="checkbox"], input[type="radio"] { min-height: 0; width: 20px; height: 20px; }
+        }
+
+        @media screen and (max-width: 767px) {
+            /* النوافذ المنبثقة: لا يُقص أعلاها عند الطول */
+            [id$="-modal"].fixed { align-items: flex-start !important; padding: 12px !important; }
+            [id$="-modal"].fixed > * { margin-top: auto; margin-bottom: auto; }
+
+            /* تبويبات الأقسام: تلتف بدل أن تنضغط */
+            .tab-btn { flex: 1 1 45%; padding: 10px 8px !important; font-size: 13px !important; }
+            .tab-btn svg.lucide { width: 18px; height: 18px; }
+
+            /* ===== الجداول تتحول إلى بطاقات ===== */
+            .overflow-x-auto:has(> table.m-cards) { overflow: visible; }
+            table.m-cards, table.m-cards tbody, table.m-cards tfoot,
+            table.m-cards tr, table.m-cards td { display: block; width: 100%; }
+            table.m-cards thead { display: none; }
+            table.m-cards tbody { padding: 12px; border: 0 !important; }
+            table.m-cards tbody > tr {
+                position: relative; background: #fff !important;
+                border: 1px solid #e2e8f0 !important; border-radius: 16px;
+                margin-bottom: 12px; padding: 6px 14px;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+            }
+            table.m-cards tbody > tr.bg-amber-50\/30 { border-right: 4px solid #fbbf24 !important; }
+            table.m-cards td {
+                display: flex; align-items: center; justify-content: space-between; gap: 12px;
+                padding: 9px 0 !important; text-align: left;
+                border-bottom: 1px dashed #eef2f7; min-width: 0; word-break: break-word;
+            }
+            table.m-cards td:last-child { border-bottom: 0; }
+            table.m-cards td[data-label]::before {
+                content: attr(data-label); flex-shrink: 0; text-align: right;
+                font-size: 12px; font-weight: 700; color: #64748b;
+            }
+            /* الحالة + آخر متابعة تبقى مجتمعة */
+            table.m-cards td > div:not(.flex):not(.inline-flex) { text-align: left; }
+            table.m-cards td.m-stack { flex-wrap: wrap; }
+            table.m-cards td.m-stack::before { flex-basis: auto; }
+            /* الاسم يصبح عنوان البطاقة */
+            table.m-cards td.m-title { font-size: 15px; justify-content: flex-start; text-align: right; padding-left: 56px !important; }
+            table.m-cards td.m-title::before { display: none; }
+            /* الرقم شارة صغيرة في الزاوية */
+            table.m-cards td.m-num {
+                position: absolute; top: 14px; left: 14px; width: auto; padding: 2px 8px !important;
+                border: 0; border-radius: 999px; background: #f1f5f9; font-size: 12px; color: #64748b;
+            }
+            table.m-cards td.m-num::before { display: none; }
+            table.m-cards td.m-num + td.m-title { padding-top: 12px !important; }
+            /* شريط أزرار الإجراءات أسفل البطاقة */
+            table.m-cards td.m-actions { display: block; padding: 12px 0 8px !important; border-bottom: 0; }
+            table.m-cards td.m-actions::before { display: none; }
+            table.m-cards td.m-actions { container-type: inline-size; }
+            table.m-cards td.m-actions > div, table.m-cards td.m-actions > .inline-flex {
+                display: flex !important; flex-wrap: nowrap; gap: 6px; width: 100%;
+            }
+            table.m-cards td.m-actions button:not(.p-1\.5):not(.p-1):not(.p-2),
+            table.m-cards td.m-actions a, table.m-cards td.m-actions > div > span {
+                flex: 1 1 0; min-width: 0; justify-content: center; min-height: 44px;
+                padding-left: 4px !important; padding-right: 4px !important;
+                font-size: 13px; white-space: nowrap; overflow: hidden;
+            }
+            table.m-cards td.m-actions button.p-1\.5, table.m-cards td.m-actions button.p-1,
+            table.m-cards td.m-actions button.p-2 { flex: 0 0 44px; background: #f8fafc; border: 1px solid #e2e8f0; }
+            /* في الشاشات الضيقة جداً يبقى النص وتُخفى أيقونة الزر النصي فقط */
+            @container (max-width: 300px) {
+                table.m-cards td.m-actions button:not(.p-1\.5):not(.p-1):not(.p-2) > svg.lucide { display: none; }
+            }
+            table.m-cards td.m-actions:empty, table.m-cards td.m-actions > div:empty { display: none; }
+            /* صف "لا توجد بيانات" */
+            table.m-cards td[colspan] { justify-content: center; text-align: center; border: 0; }
+            /* صف الإجمالي */
+            table.m-cards tfoot { padding: 0 12px 12px; }
+            table.m-cards tfoot tr { display: flex; flex-wrap: wrap; gap: 4px 16px; border-radius: 16px; padding: 10px 14px; }
+            table.m-cards tfoot td { display: flex; width: auto; flex: 1 1 auto; border: 0; padding: 4px 0 !important; }
+            table.m-cards tfoot td:first-child { flex-basis: 100%; }
+            table.m-cards tfoot td:empty { display: none; }
+        }
+    </style>
     <style id="print-report-style">
         #print-report { display: none; }
         @page { size: A4; margin: 12mm 10mm 14mm; @bottom-center { content: "صفحة " counter(page) " من " counter(pages); font-size: 9pt; color: #64748b; } }
@@ -3219,6 +3317,52 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             renderBackupBar();
             lucide.createIcons();
         });
+    </script>
+    <script>
+    /* توافق الهاتف: يضيف عنوان العمود لكل خلية حتى تظهر الجداول كبطاقات على الشاشات الصغيرة */
+    (function () {
+        var pending = false;
+        function labelTables() {
+            pending = false;
+            document.querySelectorAll('table').forEach(function (t) {
+                if (t.closest('#print-report')) return;
+                var ths = t.querySelectorAll('thead th');
+                if (!ths.length) return;
+                t.classList.add('m-cards');
+                var cols = [];
+                ths.forEach(function (th) {
+                    var txt = th.textContent.replace(/\s+/g, ' ').trim();
+                    var kind = '';
+                    if (txt === '#' || txt === 'رقم') kind = 'm-num';
+                    else if (th.classList.contains('no-print') || /إجراءات|إيصال مجمّع/.test(txt)) kind = 'm-actions';
+                    else if (/الحالة/.test(txt)) kind = 'm-stack';
+                    for (var s = 0; s < (th.colSpan || 1); s++) cols.push({ txt: txt, kind: kind });
+                });
+                var titleIdx = cols.findIndex(function (c) { return !c.kind && /اسم|بيان/.test(c.txt); });
+                t.querySelectorAll('tbody > tr, tfoot > tr').forEach(function (tr) {
+                    var foot = tr.parentNode.tagName === 'TFOOT';
+                    var i = 0;
+                    Array.prototype.forEach.call(tr.children, function (td) {
+                        var span = td.colSpan || 1;
+                        var c = cols[i];
+                        if (c && span === 1) {
+                            if (td.getAttribute('data-label') !== c.txt) td.setAttribute('data-label', c.txt);
+                            if (!foot) {
+                                if (c.kind) td.classList.add(c.kind);
+                                if (i === titleIdx) td.classList.add('m-title');
+                            }
+                        }
+                        i += span;
+                    });
+                });
+            });
+        }
+        function schedule() { if (!pending) { pending = true; requestAnimationFrame(labelTables); } }
+        document.addEventListener('DOMContentLoaded', function () {
+            labelTables();
+            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+        });
+    })();
     </script>
 </body>
 </html>
