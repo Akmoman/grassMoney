@@ -370,7 +370,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                     <label class="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-xl shadow cursor-pointer transition" title="استعادة بيانات من ملف سابق">
                         <i data-lucide="upload" class="w-4 h-4"></i>
                         <span>استيراد</span>
-                        <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importJSON(event)">
+                        <input type="file" id="import-json-input" accept=".json,.txt,application/json,text/plain" class="hidden" onchange="importJSON(event)">
                     </label>
                 </div>
             </div>
@@ -3044,6 +3044,20 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         // تصدير نسخة احتياطية JSON
         function exportJSON() {
             const dataStr = JSON.stringify(appState, null, 2);
+            if (window.isInAppWebView && isInAppWebView()) {
+                const dateStr = new Date().toISOString().split('T')[0];
+                appExportDialog({
+                    title: 'نسخة احتياطية',
+                    note: 'احفظ النسخة في مكان آمن خارج الهاتف: اختر «Google Drive» أو أرسلها لنفسك في «Gmail» أو «واتساب». للاستعادة لاحقاً استخدم زر «لصق نسخة» أو «استيراد».',
+                    text: JSON.stringify(appState),
+                    subject: 'نسخة احتياطية - مالية لجنة التعشيب ' + dateStr,
+                    fileName: `مالية_لجنة_التعشيب_الظاهر_${dateStr}.json`,
+                    mime: 'application/json',
+                    blob: new Blob([dataStr], { type: 'application/json' }),
+                    onDone: () => { try { localStorage.setItem('turf_last_backup', dateStr); } catch (e) {} renderBackupBar(); }
+                });
+                return;
+            }
             const blob = new Blob([dataStr], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -3076,8 +3090,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
             const reader = new FileReader();
             reader.onload = function(e) {
+                applyImportedText(e.target.result);
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // تطبيق نص نسخة احتياطية (من ملف أو ملصوق)
+        function applyImportedText(text) {
                 try {
-                    const imported = JSON.parse(e.target.result);
+                    const imported = JSON.parse(String(text).trim());
                     if (imported && Array.isArray(imported.income) && Array.isArray(imported.expenses)) {
                         appState = {
                             orgName: imported.orgName || appState.orgName,
@@ -3102,9 +3124,6 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 } catch (err) {
                     showToast('تعذر قراءة الملف المحدد');
                 }
-                event.target.value = '';
-            };
-            reader.readAsText(file);
         }
 
         // تصدير إلى ملف إكسل (CSV مع دعم العربية UTF-8 BOM)
@@ -3173,6 +3192,22 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 [6, 40, 14, 40], [2]);
 
             wb.Workbook = { Views: [{ RTL: true }] };
+            if (window.isInAppWebView && isInAppWebView()) {
+                const dateStr = new Date().toISOString().split('T')[0];
+                const tsv = wb.SheetNames.map(n => '■ ' + n + '\n' + XLSX.utils.sheet_to_csv(wb.Sheets[n], { FS: '\t' })).join('\n\n');
+                appExportDialog({
+                    title: 'تصدير إكسل',
+                    note: 'تطبيق الهاتف لا يسمح بتنزيل الملفات مباشرة. شارك الجداول نصاً ثم الصقها في Excel أو Google Sheets فتتوزع على الأعمدة تلقائياً، أو استخدم «طباعة تقرير» لحفظه صوراً.',
+                    text: tsv,
+                    subject: 'تقرير لجنة التعشيب ' + dateStr,
+                    fileName: `تقرير_لجنة_التعشيب_${dateStr}.xlsx`,
+                    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    blob: new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+                    shareLabel: 'مشاركة الجداول كنص',
+                    copyLabel: 'نسخ الجداول'
+                });
+                return;
+            }
             XLSX.writeFile(wb, `تقرير_لجنة_التعشيب_${new Date().toISOString().split('T')[0]}.xlsx`);
             showToast('تم تصدير ملف الإكسل (أوراق منفصلة وأعمدة منظمة)');
         }
@@ -3464,6 +3499,99 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 wrap.remove(); if (style) style.remove(); busy(false);
             }
         };
+
+
+        /* ===== التصدير داخل التطبيق: مشاركة عبر قائمة أندرويد أو النسخ ===== */
+        function enc(v) { return encodeURIComponent(v); }
+        window.appShareText = function (text, subject) {
+            var url = 'intent://#Intent;action=android.intent.action.SEND;type=text/plain;' +
+                'S.android.intent.extra.SUBJECT=' + enc(subject || '') + ';' +
+                'S.android.intent.extra.TEXT=' + enc(text) + ';end';
+            window.location.href = url;
+        };
+        function copyText(text) {
+            var ok = false;
+            try {
+                var ta = document.createElement('textarea');
+                ta.value = text; ta.setAttribute('readonly', '');
+                ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0;';
+                document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+                ok = document.execCommand('copy'); ta.remove();
+            } catch (e) { console.error(e); }
+            if (!ok && navigator.clipboard) { navigator.clipboard.writeText(text).then(function () {}, function () {}); ok = true; }
+            return ok;
+        }
+        function sheet(html) {
+            var o = document.createElement('div');
+            o.className = 'app-export-sheet no-print';
+            o.style.cssText = 'position:fixed;inset:0;z-index:9998;background:rgba(15,23,42,.6);display:flex;align-items:flex-end;justify-content:center;direction:rtl;font-family:Cairo,sans-serif;';
+            o.innerHTML = '<div style="background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(0,0,0,.2);">' + html + '</div>';
+            o.addEventListener('click', function (e) { if (e.target === o) o.remove(); });
+            document.body.appendChild(o);
+            return o;
+        }
+        var BTN = 'display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:14px;font:700 15px Cairo,sans-serif;margin-top:10px;border:0;';
+        function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+
+        window.appExportDialog = function (opt) {
+            var file = null, canFile = false;
+            try {
+                file = new File([opt.blob], opt.fileName, { type: opt.mime });
+                canFile = !!(navigator.canShare && navigator.share && navigator.canShare({ files: [file] }));
+            } catch (e) {}
+            var o = sheet(
+                '<div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:6px;">' + esc(opt.title) + '</div>' +
+                '<div style="font-size:13px;font-weight:600;color:#475569;line-height:1.8;">' + esc(opt.note) + '</div>' +
+                (canFile ? '<button type="button" data-a="file" style="' + BTN + 'background:#059669;color:#fff;">مشاركة الملف</button>' : '') +
+                '<button type="button" data-a="share" style="' + BTN + (canFile ? 'background:#ecfdf5;color:#065f46;' : 'background:#059669;color:#fff;') + '">' + esc(opt.shareLabel || 'مشاركة / حفظ') + '</button>' +
+                '<button type="button" data-a="copy" style="' + BTN + 'background:#f1f5f9;color:#0f172a;">' + esc(opt.copyLabel || 'نسخ النص') + '</button>' +
+                '<button type="button" data-a="close" style="' + BTN + 'background:transparent;color:#64748b;">إلغاء</button>');
+            o.querySelectorAll('button').forEach(function (b) {
+                b.onclick = function () {
+                    var a = b.getAttribute('data-a');
+                    if (a === 'close') return o.remove();
+                    if (a === 'file') {
+                        navigator.share({ files: [file], title: opt.subject }).then(function () { if (opt.onDone) opt.onDone(); }, function () {});
+                    } else if (a === 'share') {
+                        appShareText(opt.text, opt.subject); if (opt.onDone) opt.onDone();
+                    } else if (a === 'copy') {
+                        var ok = copyText(opt.text);
+                        if (typeof showToast === 'function') showToast(ok ? 'تم النسخ، الصقه في أي تطبيق' : 'تعذّر النسخ');
+                        if (ok && opt.onDone) opt.onDone();
+                    }
+                    o.remove();
+                };
+            });
+        };
+
+        /* استعادة نسخة احتياطية بلصق النص */
+        window.appPasteImport = function () {
+            var o = sheet(
+                '<div style="font-size:17px;font-weight:800;color:#0f172a;margin-bottom:6px;">لصق نسخة احتياطية</div>' +
+                '<div style="font-size:13px;font-weight:600;color:#475569;line-height:1.8;">انسخ نص النسخة الاحتياطية (من Gmail أو واتساب أو Drive) ثم الصقه هنا. سيستبدل البيانات الحالية.</div>' +
+                '<textarea dir="ltr" placeholder="{ ... }" style="width:100%;height:140px;margin-top:10px;border:1px solid #cbd5e1;border-radius:12px;padding:10px;font:14px monospace;"></textarea>' +
+                '<button type="button" data-a="ok" style="' + BTN + 'background:#059669;color:#fff;">استعادة البيانات</button>' +
+                '<button type="button" data-a="close" style="' + BTN + 'background:transparent;color:#64748b;">إلغاء</button>');
+            o.querySelector('[data-a=close]').onclick = function () { o.remove(); };
+            o.querySelector('[data-a=ok]').onclick = function () {
+                var t = o.querySelector('textarea').value;
+                if (!t.trim()) return;
+                applyImportedText(t); o.remove();
+            };
+        };
+
+        if (inApp) document.addEventListener('DOMContentLoaded', function () {
+            var input = document.getElementById('import-json-input');
+            var label = input && input.closest('label');
+            if (!label) return;
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = label.className.replace('bg-emerald-600', 'bg-white/10').replace('hover:bg-emerald-500', 'hover:bg-white/20') + ' border border-white/15';
+            b.innerHTML = '<i data-lucide="file-text" class="w-4 h-4 text-emerald-300"></i><span>لصق نسخة</span>';
+            b.onclick = appPasteImport;
+            label.parentNode.insertBefore(b, label.nextSibling);
+            if (window.lucide) lucide.createIcons();
+        });
 
         /* سند الفاتورة المرفق: إن كان صورة نحفظها كما هي */
         window.appPrintInvoiceImage = function () {
