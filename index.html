@@ -742,6 +742,10 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                         <i data-lucide="key-round" class="w-4 h-4"></i>
                         <span>إعادة تفعيل إذن المجلد</span>
                     </button>
+                    <button type="button" id="btn-sync-folder" onclick="syncAllInvoicesToFolder()" class="hidden items-center gap-1.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl border border-white/15 transition">
+                        <i data-lucide="folder-sync" class="w-4 h-4"></i>
+                        <span>نسخ كل الفواتير إلى المجلد</span>
+                    </button>
                     <button type="button" id="btn-pick-folder" onclick="pickInvoiceDirectory()" class="flex items-center gap-1.5 bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow transition">
                         <i data-lucide="folder-open" class="w-4 h-4"></i>
                         <span>ربط / اختيار مجلد الحاسوب</span>
@@ -1563,11 +1567,102 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             }
         }
 
+        // مجلد الهاتف في تطبيق GrassMony: واجهة تحاكي مجلد الحاسوب (File System Access API)
+        // حتى يعمل نفس كود حفظ الفواتير وقراءتها دون تغيير
+        function guessMime(name) {
+            const ext = (name.split('.').pop() || '').toLowerCase();
+            return { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic' }[ext] || 'application/octet-stream';
+        }
+        function blobToBase64(blob) {
+            return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+        }
+        function makeNativeDirHandle(name) {
+            const ok = async () => (window.GrassApp.folderName() ? 'granted' : 'denied');
+            return {
+                name, kind: 'directory', isNativePhoneFolder: true,
+                queryPermission: ok, requestPermission: ok,
+                getFileHandle: async (fileName, opts) => {
+                    if (!(opts && opts.create) && !window.GrassApp.folderHas(fileName)) {
+                        const e = new Error('File not found'); e.name = 'NotFoundError'; throw e;
+                    }
+                    return {
+                        name: fileName, kind: 'file',
+                        createWritable: async () => {
+                            const parts = [];
+                            return {
+                                write: async (d) => { parts.push(d); },
+                                close: async () => {
+                                    const type = (parts[0] && parts[0].type) || guessMime(fileName);
+                                    const b64 = await blobToBase64(new Blob(parts, { type }));
+                                    if (!window.GrassApp.folderWrite(b64, fileName, type)) throw new Error('Folder write failed');
+                                }
+                            };
+                        },
+                        getFile: async () => {
+                            const b64 = window.GrassApp.folderRead(fileName);
+                            if (!b64) { const e = new Error('File not found'); e.name = 'NotFoundError'; throw e; }
+                            const bin = atob(b64), u8 = new Uint8Array(bin.length);
+                            for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+                            return new File([u8], fileName, { type: guessMime(fileName) });
+                        }
+                    };
+                }
+            };
+        }
+
+        // نسخ كل الفواتير المرفقة (من ذاكرة التطبيق) إلى المجلد المربوط
+        async function syncAllInvoicesToFolder(silent) {
+            if (!invoiceDirHandle) { showToast('اربط مجلداً أولاً'); return; }
+            const items = appState.expenses.filter(x => x.attachment && x.attachment.fileName);
+            if (!items.length) { if (!silent) showToast('لا توجد فواتير مرفقة بعد'); return; }
+            let copied = 0, skipped = 0, missing = 0;
+            showToast('جاري نسخ الفواتير إلى المجلد...');
+            for (const item of items) {
+                const name = item.attachment.fileName;
+                try {
+                    let exists = false;
+                    try { await invoiceDirHandle.getFileHandle(name); exists = true; } catch (e) {}
+                    if (!exists) {
+                        const rec = await getInvoiceBlobFromIDB(item.id);
+                        if (!rec || !rec.blob) { missing++; continue; }
+                        const fh = await invoiceDirHandle.getFileHandle(name, { create: true });
+                        const w = await fh.createWritable(); await w.write(rec.blob); await w.close();
+                        copied++;
+                    } else skipped++;
+                    item.attachment.savedInFolder = true;
+                    item.attachment.folderName = invoiceDirHandle.name;
+                } catch (e) { console.error(e); missing++; }
+            }
+            saveData();
+            renderExpenseTable();
+            showToast(`تم نسخ ${copied} فاتورة إلى مجلد "${invoiceDirHandle.name}"` + (skipped ? `، و${skipped} موجودة مسبقاً` : '') + (missing ? `، وتعذّر ${missing}` : ''));
+        }
+
         // تحديث واجهة حالة مجلد الحاسوب
         async function updateFolderStatusUI() {
             const badge = document.getElementById('folder-status-badge');
             const desc = document.getElementById('folder-status-desc');
             const verifyBtn = document.getElementById('btn-verify-folder');
+            const syncBtn = document.getElementById('btn-sync-folder');
+            const setSync = (on) => { syncBtn.classList.toggle('hidden', !on); syncBtn.classList.toggle('inline-flex', on); };
+
+            if (window.GrassApp && window.GrassApp.folderName) {
+                const n = window.GrassApp.folderName();
+                invoiceDirHandle = n ? makeNativeDirHandle(n) : null;
+                verifyBtn.classList.add('hidden');
+                setSync(!!n);
+                if (n) {
+                    badge.textContent = `مربوط: ${n}`;
+                    badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30';
+                    desc.textContent = `تُحفظ الفواتير المرفقة (PDF والصور) تلقائياً في مجلد "${n}" على الهاتف بأسماء منظمة.`;
+                } else {
+                    badge.textContent = 'غير مربوط بمجلد بعد';
+                    badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30';
+                    desc.textContent = 'اختر مجلداً من الهاتف ليتم حفظ كل الفواتير المرفقة فيه تلقائياً بأسماء منظمة.';
+                }
+                return;
+            }
+            setSync(!!invoiceDirHandle);
 
             if (!('showDirectoryPicker' in window)) {
                 badge.textContent = 'حفظ تلقائي في المتصفح';
@@ -1603,7 +1698,23 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
         // اختيار / ربط مجلد الحاسوب المستقل
         async function pickInvoiceDirectory() {
+            if (window.GrassApp && window.GrassApp.pickFolder) {
+                window.__onFolderPicked = async (name) => {
+                    window.__onFolderPicked = null;
+                    if (!name) return;
+                    await updateFolderStatusUI();
+                    showToast(`تم ربط مجلد "${name}" لحفظ الفواتير`);
+                    setTimeout(() => syncAllInvoicesToFolder(true), 600);
+                };
+                window.GrassApp.pickFolder();
+                return;
+            }
+            if (window.GrassApp) { showToast('حدّث تطبيق GrassMony إلى الإصدار 1.1 لاختيار مجلد من الهاتف'); return; }
             if (!('showDirectoryPicker' in window)) {
+                if (window.isInAppWebView && isInAppWebView()) {
+                    showToast('اختيار مجلد من الهاتف متاح في تطبيق GrassMony الجديد فقط');
+                    return;
+                }
                 showToast('ميزة ربط المجلد المباشر تتطلب فتح الملف في متصفح Chrome أو Edge على الحاسوب؛ الفواتير تُحفظ حالياً في المتصفح.');
                 return;
             }
@@ -1613,6 +1724,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 await saveDirectoryHandleToIDB(handle);
                 await updateFolderStatusUI();
                 showToast(`تم ربط مجلد "${handle.name}" بنجاح لحفظ الفواتير`);
+                setTimeout(() => syncAllInvoicesToFolder(true), 600);
             } catch (err) {
                 if (err.name === 'SecurityError') {
                     showToast('بيئة المعاينة المدمجة تمنع نافذة المجلدات؛ افتح الملف مباشرة في متصفحك وسيعمل الربط فوراً.');
@@ -3387,7 +3499,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             if (expenseDate) expenseDate.value = today;
 
             loadData();
-            invoiceDirHandle = await loadDirectoryHandleFromIDB();
+            invoiceDirHandle = window.GrassApp ? null : await loadDirectoryHandleFromIDB();
+            if (window.GrassApp) {
+                const bar = document.getElementById('btn-pick-folder').closest('.no-print');
+                bar.querySelector('h3').textContent = 'مجلد حفظ سندات الفواتير في الهاتف';
+                document.querySelector('#btn-pick-folder span').textContent = 'اختيار مجلد من الهاتف';
+            }
             await updateFolderStatusUI();
             renderAll();
             switchTab('shareholders');
