@@ -208,6 +208,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             [id$="-modal"].fixed { align-items: flex-start !important; padding: 12px !important; }
             [id$="-modal"].fixed > * { margin-top: auto; margin-bottom: auto; }
 
+            /* بطاقات الأرقام: لا تخرج الأرقام عن البطاقة */
+            .grid > div, .grid > div .flex > div { min-width: 0; }
+            .grid > div.p-5 { padding: 14px !important; }
+            h3[id^="kpi-"], h3[id^="sh-kpi-"] { white-space: nowrap; line-height: 1.25; }
+            input::placeholder { text-overflow: ellipsis; }
+
             /* تبويبات الأقسام: تلتف بدل أن تنضغط */
             .tab-btn { flex: 1 1 45%; padding: 10px 8px !important; font-size: 13px !important; }
             .tab-btn svg.lucide { width: 18px; height: 18px; }
@@ -3644,10 +3650,22 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 });
             });
         }
-        function schedule() { if (!pending) { pending = true; requestAnimationFrame(labelTables); } }
+        /* يصغّر خط الأرقام الكبيرة حتى تتسع في بطاقتها (مهم مع تكبير خط الهاتف) */
+        function fitNumbers() {
+            document.querySelectorAll('h3[id^="kpi-"], h3[id^="sh-kpi-"]').forEach(function (el) {
+                el.style.fontSize = '';
+                var size = parseFloat(getComputedStyle(el).fontSize), guard = 0;
+                while (el.scrollWidth > el.clientWidth + 1 && size > 11 && guard++ < 40) {
+                    size -= 1; el.style.fontSize = size + 'px';
+                }
+            });
+        }
+        function refresh() { labelTables(); fitNumbers(); }
+        function schedule() { if (!pending) { pending = true; requestAnimationFrame(refresh); } }
+        window.addEventListener('resize', schedule);
         document.addEventListener('DOMContentLoaded', function () {
-            labelTables();
-            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+            refresh();
+            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true });
         });
     })();
     </script>
